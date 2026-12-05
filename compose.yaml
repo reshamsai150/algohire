@@ -1,0 +1,130 @@
+name: parikshahub
+x-node: &node
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: parikshahub-local-node
+  restart: on-failure
+x-common: &common
+  AMQP_URL: amqp://demo_broker:fake_broker@rabbitmq:5672?heartbeat=10
+  S3_ENDPOINT: http://objects:9000
+  S3_ACCESS_KEY: demo_objects
+  S3_SECRET_KEY: fake_objects_only
+  DEMO_CANDIDATE_TOKEN: local-demo-candidate
+  DEMO_ADMIN_TOKEN: local-demo-admin
+  DEMO_HUB_TOKEN: local-demo-hub
+x-core-depends: &deps
+  postgres: { condition: service_healthy }
+  rabbitmq: { condition: service_healthy }
+  objects: { condition: service_started }
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: synthetic_local_only
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./infra/init-postgres.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: demo_broker
+      RABBITMQ_DEFAULT_PASS: fake_broker
+    volumes: [broker:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "su-exec", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+  objects:
+    image: ghcr.io/coollabsio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: demo_objects
+      MINIO_ROOT_PASSWORD: fake_objects_only
+    volumes: [objects:/data]
+  gateway:
+    <<: *node
+    command: ["node", "--import", "tsx", "src/run-payments.ts"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      COMPONENT: gateway
+      BIND: 0.0.0.0
+      GATEWAY_DATABASE_URL: postgresql://gateway_user:fake_gateway_db@postgres:5432/gateway
+      DROP_FIRST_GATEWAY_RESPONSE: "1"
+  applications:
+    <<: *node
+    command: ["node", "--import", "tsx", "src/run-payments.ts"]
+    depends_on:
+      <<: *deps
+      gateway: { condition: service_started }
+    environment:
+      <<: *common
+      COMPONENT: payments
+      BIND: 0.0.0.0
+      PAYMENTS_DATABASE_URL: postgresql://payments_user:fake_payments_db@postgres:5432/payments
+      GATEWAY_URL: http://gateway:3101
+      CALLBACK_SECRET: only-for-local-simulator
+  ops:
+    <<: *node
+    depends_on:
+      <<: *deps
+      redis: { condition: service_started }
+    environment:
+      <<: *common
+      COMPONENT: ops
+      REDIS_URL: redis://redis:6379
+      PAYMENTS_INTERNAL_URL: http://applications:3100
+      EVALUATION_INTERNAL_URL: http://evaluation:3103
+      VENDOR_INTERNAL_URL: http://fake-vendors:3104
+      SIM_CONTROLS_KEY: local-sim-controls-only
+      DATABASE_URL: postgresql://ops_user:fake_ops_db@postgres:5432/ops
+  admit-worker:
+    <<: *node
+    depends_on: *deps
+    environment:
+      <<: *common
+      COMPONENT: admit-worker
+      DATABASE_URL: postgresql://ops_user:fake_ops_db@postgres:5432/ops
+  evaluation:
+    <<: *node
+    depends_on: *deps
+    environment:
+      <<: *common
+      COMPONENT: evaluation
+      DATABASE_URL: postgresql://evaluation_user:fake_eval_db@postgres:5432/evaluation
+  score-worker:
+    <<: *node
+    depends_on: *deps
+    environment:
+      <<: *common
+      COMPONENT: score-worker
+      DATABASE_URL: postgresql://evaluation_user:fake_eval_db@postgres:5432/evaluation
+  fake-vendors:
+    <<: *node
+    command: ["node", "--import", "tsx", "src/vendors.ts"]
+    environment:
+      BIND: 0.0.0.0
+      SIM_DEPARTMENT_KEY: demo-signing-key
+      SIM_CONTROLS_KEY: local-sim-controls-only
+  web:
+    build:
+      context: .
+      dockerfile: infra/web.Dockerfile
+    image: parikshahub-local-web
+    depends_on: [applications, ops, evaluation]
+    ports: ["127.0.0.1:8080:80"]
+volumes:
+  database:
+  broker:
+  objects:

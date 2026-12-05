@@ -1,0 +1,144 @@
+openapi: 3.0.3
+info:
+  title: ParikshaHub synthetic demo
+  version: 0.2.0
+servers:
+  - url: http://localhost:8080
+security:
+  - localDemo: []
+components:
+  securitySchemes:
+    localDemo: { type: http, scheme: bearer, description: Local synthetic role token only }
+  parameters:
+    exam: { name: exam, in: path, required: true, schema: { type: string } }
+    application: { name: application, in: path, required: true, schema: { type: string } }
+    upload: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+paths:
+  /v1/exams/{exam}/applications/{application}/fee:
+    parameters:
+      - $ref: '#/components/parameters/exam'
+      - $ref: '#/components/parameters/application'
+    get:
+      summary: Candidate reads own fee state
+      responses: { '200': { description: Fee status }, '404': { description: No fee } }
+    post:
+      summary: Candidate starts or retries one simulated exam fee
+      responses: { '200': { description: Confirmed }, '202': { description: Gateway outcome pending } }
+  /v1/ops/monitoring:
+    get:
+      summary: Admin reads measured API traffic and fake provider counters
+      responses: { '200': { description: Current aggregates and simulator settings }, '403': { description: Admin login required } }
+  /v1/ops/monitoring/settings:
+    put:
+      summary: Admin configures in-memory simulation limits
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [smsPerSecond, whatsappDelaySeconds]
+              properties:
+                smsPerSecond: { type: integer, minimum: 1, maximum: 100 }
+                whatsappDelaySeconds: { type: integer, minimum: 1, maximum: 60 }
+      responses: { '200': { description: Updated simulator snapshot }, '422': { description: Invalid settings } }
+  /v1/ops/monitoring/send-test:
+    post:
+      summary: Admin runs a bounded, synthetic test burst with no recipients
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel, count]
+              properties:
+                channel: { type: string, enum: [sms, whatsapp] }
+                count: { type: integer, minimum: 1, maximum: 250 }
+      responses: { '202': { description: Simulated acceptance and rate-limiting counters }, '422': { description: Invalid channel or count } }
+  /v1/ops/fee-received:
+    get:
+      summary: Admin checks the demo fee event read model
+      responses: { '200': { description: Receipt state } }
+  /v1/ops/allocations:
+    post:
+      summary: Admin allocates demo seats and enqueues PDF work
+      responses: { '202': { description: Allocated }, '409': { description: Conflicting allocation }, '422': { description: Invalid or infeasible input } }
+  /v1/ops/admit-card:
+    get:
+      summary: Candidate reads own allocation and card state
+      responses: { '200': { description: Queued or ready card }, '404': { description: Not allocated } }
+  /v1/ops/admit-card.pdf:
+    get:
+      summary: Candidate downloads own ready admit card
+      responses:
+        '200': { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+        '409': { description: Not ready }
+  /v1/ops/verify/{code}:
+    parameters:
+      - { name: code, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Verify a card without exposing candidate details
+      security: []
+      responses: { '200': { description: Validity boolean only } }
+  /v1/evaluation/uploads:
+    post:
+      summary: Scanning hub starts or resumes a sheet using manifest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientKey, parts, bytes, hash]
+              properties:
+                clientKey: { type: string }
+                parts: { type: integer }
+                bytes: { type: integer }
+                hash: { type: string, description: SHA-256 hex digest }
+      responses: { '201': { description: Upload ID } }
+  /v1/evaluation/uploads/{id}:
+    parameters:
+      - $ref: '#/components/parameters/upload'
+    get:
+      summary: Hub reads saved parts of its own upload
+      responses: { '200': { description: Durable part receipts }, '404': { description: Unknown upload } }
+  /v1/evaluation/uploads/{id}/parts/{part}:
+    parameters:
+      - $ref: '#/components/parameters/upload'
+      - { name: part, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    put:
+      summary: Hub writes a part idempotently
+      requestBody:
+        required: true
+        content: { application/octet-stream: { schema: { type: string, format: binary } } }
+      responses: { '200': { description: Part receipt }, '409': { description: Conflicting data } }
+  /v1/evaluation/uploads/{id}/complete:
+    parameters:
+      - $ref: '#/components/parameters/upload'
+    post:
+      summary: Hub verifies complete sheet and receives deduplicated ID
+      responses: { '200': { description: Sheet ID }, '409': { description: Missing or incompatible parts } }
+  /v1/evaluation/revisions:
+    post:
+      summary: Admin enqueues a seeded scoring revision
+      responses: { '202': { description: Revision accepted }, '409': { description: Version reused with new inputs } }
+  /v1/evaluation/revisions/{version}:
+    parameters:
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      summary: Admin reads revision state
+      responses: { '200': { description: Queued or ready revision }, '404': { description: Unknown revision } }
+  /v1/evaluation/result:
+    get:
+      summary: Candidate reads own published score and previous revision explanation
+      responses: { '200': { description: Latest visible result }, '404': { description: No visible result } }
+  /department/events:
+    servers:
+      - url: http://fake-vendors:3104
+    post:
+      summary: Internal fake department endpoint (not public)
+      security: []
+      parameters:
+        - { name: X-Event-Signature, in: header, required: true, schema: { type: string }, description: Hex HMAC-SHA256 }
+      responses: { '202': { description: Synthetic receipt }, '401': { description: Invalid signature }, '503': { description: Deliberate simulated downtime } }

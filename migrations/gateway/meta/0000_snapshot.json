@@ -1,0 +1,80 @@
+{
+  "id": "0738eda4-beb8-48cc-9fa4-7be02b8bcf86",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.gateway_ledger": {
+      "name": "gateway_ledger",
+      "schema": "",
+      "columns": {
+        "intent": {
+          "name": "intent",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "charge": {
+          "name": "charge",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "gateway_ledger_charge_unique": {
+          "name": "gateway_ledger_charge_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "charge"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ledger_amount_positive": {
+          "name": "ledger_amount_positive",
+          "value": "\"gateway_ledger\".\"amount\">0"
+        },
+        "ledger_currency_inr": {
+          "name": "ledger_currency_inr",
+          "value": "\"gateway_ledger\".\"currency\"='INR'"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
