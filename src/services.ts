@@ -1,7 +1,7 @@
 import express,{type ErrorRequestHandler,type RequestHandler} from 'express';
 import type {RedisClientType} from 'redis';
 import {authorized,DEMO_CANDIDATE,DEMO_EXAM,type Role} from './demo-auth.js';
-import {Operations,sampleCandidates,sampleSlots} from './ops.js';
+import {Operations,sampleCandidates,sampleSlots,slug} from './ops.js';
 import {Evaluation} from './evaluation.js';
 import {Ingestion,MAX_UPLOAD} from './ingestion.js';
 import {Conflict,Missing,isUuid} from './payments.js';
@@ -33,7 +33,9 @@ export function operationsApp(ops:Operations,cache?:Pick<RedisClientType,'get'|'
   api.post('/v1/ops/monitoring/send-test',role('admin'),async(req,res)=>{res.status(202).json(await monitoring.send(req.body));});
   api.get('/health',(_req,res)=>res.json({ok:true,service:'exam-operations'}));
   api.get('/v1/ops/fee-received',role('admin'),async(req,res)=>{
-    const candidate=typeof req.query.applicationId==='string'&&req.query.applicationId?req.query.applicationId:DEMO_CANDIDATE;
+    const raw=typeof req.query.applicationId==='string'?req.query.applicationId.trim():'';
+    if(raw&&!slug(raw)){res.status(400).json({error:'invalid applicationId'});return;}
+    const candidate=raw||DEMO_CANDIDATE;
     const key='ops:demo:fee-received:'+candidate;
     if(cache?.isReady){
       try{if(await cache.get(key)==='yes'){res.json({received:true});return;}}catch{}
@@ -50,13 +52,15 @@ export function operationsApp(ops:Operations,cache?:Pick<RedisClientType,'get'|'
     res.set('Cache-Control','no-store').json({valid:isUuid(req.params.code)&&await ops.verify(req.params.code)});
   });
   api.get('/v1/ops/admit-card',role('candidate'),async(req,res)=>{
-    const candidate=typeof req.query.applicationId==='string'&&req.query.applicationId?req.query.applicationId:DEMO_CANDIDATE;
-    const card=await ops.card(DEMO_EXAM,candidate);
+    const raw=typeof req.query.applicationId==='string'?req.query.applicationId.trim():'';
+    if(raw&&!slug(raw)){res.status(400).json({error:'invalid applicationId'});return;}
+    const card=await ops.card(DEMO_EXAM,raw||DEMO_CANDIDATE);
     res.json({status:card.object_key?'ready':'queued',revision:card.revision,decision:card.decision});
   });
   api.get('/v1/ops/admit-card.pdf',role('candidate'),async(req,res)=>{
-    const candidate=typeof req.query.applicationId==='string'&&req.query.applicationId?req.query.applicationId:DEMO_CANDIDATE;
-    res.set('Cache-Control','no-store').type('application/pdf').send(await ops.pdf(DEMO_EXAM,candidate));
+    const raw=typeof req.query.applicationId==='string'?req.query.applicationId.trim():'';
+    if(raw&&!slug(raw)){res.status(400).json({error:'invalid applicationId'});return;}
+    res.set('Cache-Control','no-store').type('application/pdf').send(await ops.pdf(DEMO_EXAM,raw||DEMO_CANDIDATE));
   });
   api.use(errors);
   return api;

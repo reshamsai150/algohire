@@ -21,9 +21,12 @@ function App(){
   const show=(message:Feedback)=>{setMessage(message);setDetails('');};
   const [file,setFile]=useState<File|null>(null);
   const auth=()=>({Authorization:'Bearer '+token});
-  const feeUrl=`/v1/exams/demo-exam/applications/${encodeURIComponent(applicationId)}/fee`;
-  const appQuery=`?applicationId=${encodeURIComponent(applicationId)}`;
+  const activeId=applicationId.trim();
+  const activeIdValid=/^[a-zA-Z0-9_-]{1,80}$/.test(activeId);
+  const feeUrl=`/v1/exams/demo-exam/applications/${encodeURIComponent(activeId)}/fee`;
+  const appQuery=`?applicationId=${encodeURIComponent(activeId)}`;
   const distinctDistricts=new Set([d1,d2,d3]).size===3;
+  const formValid=Boolean(name.trim()&&identity.trim()&&dob&&distinctDistricts);
   const isLockedForIdentity=submittedIdentity!==null&&submittedIdentity===identity.trim().toLowerCase();
   async function request(path:string, options:RequestInit={}){
     const headers=new Headers(options.headers);
@@ -99,9 +102,10 @@ function App(){
           <option value="scribe">Scribe required</option>
         </select>
         <label><input type="checkbox" checked={waiver} onChange={e=>setWaiver(e.currentTarget.checked)}/> Fee waiver</label>
-        <button type="button" disabled={loading||!distinctDistricts||isLockedForIdentity} onClick={()=>void run('apply',submitApplication)}>Submit application</button>
+        <button type="button" disabled={loading||!formValid||isLockedForIdentity} onClick={()=>void run('apply',submitApplication)}>Submit application</button>
       </div>
       {!distinctDistricts&&<p style={{color:'#b45309',margin:'0 0 0.5rem'}}>Select 3 distinct districts.</p>}
+      {activeId&&!activeIdValid&&<p style={{color:'#b45309',margin:'0 0 0.5rem'}}>Active ID may contain only letters, digits, hyphens, or underscores.</p>}
       {isLockedForIdentity&&<p style={{color:'#0f766e',margin:'0 0 0.5rem'}}>Locked: application already exists for {submittedIdentity} under ID <strong>{applicationId}</strong>. Change Email/Govt ID to apply for another person.</p>}
       <div style={{display:'flex',flexWrap:'wrap',gap:'0.5rem',alignItems:'center'}}>
         <label htmlFor="appId">Active ID:</label>
@@ -112,17 +116,17 @@ function App(){
     </section>}
     {token&&<section aria-label="Actions">
       {role==='candidate'&&<>
-        <button disabled={loading||!applicationId.trim()||appliedWaiver} onClick={()=>void run('payment',()=>request(feeUrl,{method:'POST'}))}>{appliedWaiver?'Fee WAIVED (₹0)':'Pay ₹500 (simulation)'}</button>
-        <button disabled={loading||!applicationId.trim()} onClick={()=>void run('payment',()=>request(feeUrl))}>Payment status</button>
-        <button disabled={loading||!applicationId.trim()} onClick={()=>void run('card',()=>request('/v1/ops/admit-card'+appQuery))}>Admit card status</button>
-        <button disabled={loading||!applicationId.trim()} onClick={()=>void run('pdf',async()=>{
+        <button disabled={loading||!activeIdValid||appliedWaiver} onClick={()=>void run('payment',()=>request(feeUrl,{method:'POST'}))}>{appliedWaiver?'Fee WAIVED (₹0)':'Pay ₹500 (simulation)'}</button>
+        <button disabled={loading||!activeIdValid} onClick={()=>void run('payment',()=>request(feeUrl))}>Payment status</button>
+        <button disabled={loading||!activeIdValid} onClick={()=>void run('card',()=>request('/v1/ops/admit-card'+appQuery))}>Admit card status</button>
+        <button disabled={loading||!activeIdValid} onClick={()=>void run('pdf',async()=>{
           const res=await fetch('/v1/ops/admit-card.pdf'+appQuery,{headers:auth()});
           if(!res.ok)throw new RequestError(res.status,await res.json().catch(()=>null));
           const href=URL.createObjectURL(await res.blob()),a=document.createElement('a');
-          a.href=href;a.download=applicationId+'-admit-card.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);
+          a.href=href;a.download=activeId+'-admit-card.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);
           return null;
         })}>Download PDF</button>
-        <button disabled={loading||!applicationId.trim()} onClick={()=>void run('result',()=>request('/v1/evaluation/result'+appQuery))}>Published result</button>
+        <button disabled={loading||!activeIdValid} onClick={()=>void run('result',()=>request('/v1/evaluation/result'+appQuery))}>Published result</button>
       </>}
       {role==='admin'&&<>
         <label htmlFor="adminAppId">App ID:</label>

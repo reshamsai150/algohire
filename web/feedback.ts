@@ -60,6 +60,10 @@ export function failure(action:Action,error:unknown):Feedback {
     if(action==='result')return {headline:'No published result yet',hint:'Run the reviewer smoke test to create and publish synthetic results.',tone:'warn'};
   }
   if(code===409&&action==='pdf')return {headline:'Your PDF is still being prepared',hint:'Check Admit card status after a few seconds.',tone:'warn'};
+  if(code===409&&action==='apply'){
+    const msg=row(error instanceof RequestError?error.detail:null).error;
+    return {headline:typeof msg==='string'?msg:'Invalid application details',hint:'Check name, unique Email/Govt ID, DOB, and 3 distinct districts.',tone:'warn'};
+  }
   if(code===403)return {headline:'That action needs the correct demo login',hint:'Choose the right role, then click Use demo login.',tone:'warn'};
   if(code===502||code===503||code===504)return {headline:'A backend service isn’t ready',hint:'Wait briefly, then retry once. If it repeats, check docker compose ps and the service logs.',tone:'error'};
   if(error instanceof Error&&action==='upload'&&error.message.startsWith('Choose a small'))return {headline:error.message,tone:'warn'};
