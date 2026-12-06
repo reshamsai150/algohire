@@ -106,7 +106,6 @@ function App(){
       </div>
       {!distinctDistricts&&<p style={{color:'#b45309',margin:'0 0 0.5rem'}}>Select 3 distinct districts.</p>}
       {activeId&&!activeIdValid&&<p style={{color:'#b45309',margin:'0 0 0.5rem'}}>Active ID may contain only letters, digits, hyphens, or underscores.</p>}
-      {isLockedForIdentity&&<p style={{color:'#0f766e',margin:'0 0 0.5rem'}}>Application active for {submittedIdentity} under ID <strong>{applicationId}</strong>. Proceed to Payment below, or click <strong>+ New Application</strong> to register someone else.</p>}
       <div style={{display:'flex',flexWrap:'wrap',gap:'0.5rem',alignItems:'center'}}>
         <label htmlFor="appId">Active ID:</label>
         <input id="appId" placeholder="none (submit form)" value={applicationId} onChange={e=>{setApplicationId(e.currentTarget.value);setAppliedWaiver(false);}}/>
